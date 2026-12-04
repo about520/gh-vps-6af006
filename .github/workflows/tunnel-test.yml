@@ -1,0 +1,29 @@
+name: tunnel-test
+on:
+  workflow_dispatch:
+
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: 隧道连通性测试
+        shell: bash
+        run: |
+          echo "########## 1. bore.pub ##########"
+          curl -s -o /dev/null -w "bore.pub web => %{http_code}\n" --max-time 20 https://bore.pub || echo "bore.pub web FAIL"
+          (timeout 12 bash -c 'exec 3<>/dev/tcp/bore.pub/7835' && echo "bore.pub:7835 TCP OK") || echo "bore.pub:7835 TCP FAIL"
+
+          echo "########## 2. serveo.net ##########"
+          (timeout 45 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+             -o ServerAliveInterval=15 -o ExitOnForwardFailure=yes \
+             -R 0:localhost:3389 serveo.net < /dev/null > serveo.log 2>&1 &) 
+          sleep 30
+          echo "---- serveo.log ----"; cat serveo.log 2>/dev/null || echo "(no log)"
+
+          echo "########## 3. pinggy tcp ##########"
+          (timeout 45 ssh -p 443 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+             -o PreferredAuthentications=password -o PubkeyAuthentication=no -o ServerAliveInterval=15 \
+             -R0:localhost:3389 tcp@free.pinggy.io < /dev/null > pinggy.log 2>&1 &)
+          sleep 30
+          echo "---- pinggy.log ----"; cat pinggy.log 2>/dev/null || echo "(no log)"
